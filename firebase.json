@@ -1,0 +1,1 @@
+{"firestore":{"rules":"firestore.rules"},"flutter":{"platforms":{"android":{"default":{"projectId":"time-logger-be029","appId":"1:39708056516:android:035b251273e672c11f6291","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"time-logger-be029","configurations":{"android":"1:39708056516:android:035b251273e672c11f6291"}}}}}}

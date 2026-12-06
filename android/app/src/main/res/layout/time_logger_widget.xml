@@ -53,13 +53,30 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <Button
-        android:id="@+id/btn_open_note"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:backgroundTint="#334155"
-        android:text="Quick Note..."
-        android:textColor="#E2E8F0"
-        android:textSize="12sp" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_open_note"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#334155"
+            android:text="Quick Note..."
+            android:textColor="#E2E8F0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_voice_note"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:backgroundTint="#4F46E5"
+            android:text="Mic"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
 </LinearLayout>

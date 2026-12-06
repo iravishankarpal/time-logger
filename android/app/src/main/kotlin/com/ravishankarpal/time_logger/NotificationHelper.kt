@@ -15,7 +15,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 object NotificationHelper {
-    const val CHANNEL_ID = "time_logger_quick_capture"
+    const val CHANNEL_ID = "time_logger_quick_capture_v2"
     const val NOTIFICATION_ID = 1001
     const val KEY_TEXT_REPLY = "key_quick_log_reply"
     const val ACTION_QUICK_REPLY = "com.ravishankarpal.time_logger.ACTION_QUICK_REPLY"
@@ -32,10 +32,12 @@ object NotificationHelper {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Quick Event Logger",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Log events from the lock screen or notification shade"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
             }
             manager.createNotificationChannel(channel)
         }
@@ -47,6 +49,7 @@ object NotificationHelper {
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("start_voice", true)
         }
         val openPending = PendingIntent.getActivity(
             context,
@@ -70,9 +73,10 @@ object NotificationHelper {
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setContentTitle("Time Logger")
-            .setContentText(statusText ?: "Tap + Good, 0 Neutral, or - Bad to log with a note")
+            .setContentText(statusText ?: "Tap here to speak, or use + Good / 0 Neutral / - Bad")
             .setContentIntent(openPending)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(goodAction)
             .addAction(neutralAction)

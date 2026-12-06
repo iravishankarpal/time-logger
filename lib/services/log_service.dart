@@ -11,54 +11,35 @@ import 'auth_service.dart';
 class LogService {
   static const String _logsKey = 'event_logs_v1';
   static const String _nativePendingKey = 'native_pending_json';
-  static const String _envKey = 'app_environment';
   static const String _collectionName = 'event_logs';
 
   final AuthService authService = AuthService();
   FirebaseFirestore? _firestore;
-  AppEnvironment _environment = AppEnvironment.dev;
 
-  AppEnvironment get environment => _environment;
   bool get isFirebaseReady => _firestore != null;
   bool get isSignedIn => authService.currentUser != null;
 
-  Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedEnv = prefs.getString(_envKey);
-    _environment = savedEnv == 'prod' ? AppEnvironment.prod : AppEnvironment.dev;
-    await _initFirebase(_environment);
+  Future<void> init({bool initFirebase = true}) async {
+    if (initFirebase) {
+      await _initFirebase();
+    }
   }
 
-  Future<void> switchEnvironment(AppEnvironment env) async {
-    _environment = env;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_envKey, env.name);
-    await _initFirebase(env);
-  }
-
-  Future<void> _initFirebase(AppEnvironment env) async {
-    if (!FirebaseConfig.isConfigured(env)) {
+  Future<void> _initFirebase() async {
+    if (!FirebaseConfig.isConfigured) {
       _firestore = null;
       await authService.init(null);
       return;
     }
 
     try {
-      final appName = 'time_logger_${env.name}';
-      FirebaseApp app;
-      final existing = Firebase.apps.where((a) => a.name == appName);
-      if (existing.isNotEmpty) {
-        app = existing.first;
-      } else {
-        app = await Firebase.initializeApp(
-          name: appName,
-          options: FirebaseConfig.optionsFor(env),
-        );
-      }
+      final app = Firebase.apps.isNotEmpty
+          ? Firebase.apps.first
+          : await Firebase.initializeApp(options: FirebaseConfig.options);
       _firestore = FirebaseFirestore.instanceFor(app: app);
       await authService.init(
         app,
-        serverClientId: FirebaseConfig.webClientIdFor(env),
+        serverClientId: FirebaseConfig.webClientId,
       );
     } catch (_) {
       _firestore = null;
@@ -92,17 +73,27 @@ class LogService {
     return entries;
   }
 
+  Future<List<LogEntry>> _loadAllRaw() => loadLogs();
+
+  Future<List<LogEntry>> loadVisibleLogs() async {
+    final all = await _loadAllRaw();
+    return all.where((e) => !e.deleted).toList();
+  }
+
   Future<List<LogEntry>> addLog({
     required String event,
-    required LogCategory category,
+    LogCategory? category,
     required LogOutcome outcome,
     String source = 'app',
   }) async {
+    final cleanedEvent =
+        event.trim().isEmpty ? '${outcome.label} moment' : event.trim();
+    final inferredCategory = category ?? LogCategory.inferFromText(cleanedEvent);
     final entry = LogEntry(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       timestamp: DateTime.now(),
-      event: event.trim().isEmpty ? '${outcome.label} moment' : event.trim(),
-      category: category,
+      event: cleanedEvent,
+      category: inferredCategory,
       outcome: outcome,
       source: source,
       synced: false,
@@ -123,50 +114,94 @@ class LogService {
     return _firestore!.collection('users').doc(uid).collection(_collectionName);
   }
 
+  Future<void> _ensureUserProfile() async {
+    final user = authService.currentUser;
+    if (_firestore == null || user == null) return;
+    try {
+      await _firestore!.collection('users').doc(user.uid).set({
+        'displayName': user.displayName ?? '',
+        'email': user.email ?? '',
+        'updatedAt': Timestamp.fromDate(DateTime.now().toUtc()),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Ignore if offline.
+    }
+  }
+
   Future<List<LogEntry>> syncPending([List<LogEntry>? existing]) async {
     final logs = existing ?? await loadLogs();
     final col = _userLogsCollection();
-    if (col == null) return logs;
+    if (col == null) return logs.where((e) => !e.deleted).toList();
+
+    await _ensureUserProfile();
 
     var changed = false;
-    final result = <LogEntry>[];
+    final byId = <String, LogEntry>{};
 
     for (final entry in logs) {
       if (entry.synced) {
-        result.add(entry);
+        byId[entry.id] = entry;
         continue;
       }
       try {
-        await col.doc(entry.id).set(entry.toFirestore());
-        result.add(entry.copyWith(synced: true));
+        await col.doc(entry.id).set(entry.toFirestore(), SetOptions(merge: true));
+        byId[entry.id] = entry.copyWith(synced: true);
         changed = true;
       } catch (_) {
-        result.add(entry);
+        byId[entry.id] = entry;
       }
     }
+
+    // Pull down any remote entries missing locally (e.g., new device or reinstall).
+    try {
+      final snapshot =
+          await col.orderBy('timestamp', descending: true).limit(500).get();
+      for (final doc in snapshot.docs) {
+        if (!byId.containsKey(doc.id)) {
+          byId[doc.id] = LogEntry.fromFirestore(doc);
+          changed = true;
+        }
+      }
+    } catch (_) {
+      // Ignore pull failure when offline.
+    }
+
+    final result = byId.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
     if (changed) {
       final prefs = await SharedPreferences.getInstance();
       await _persistLocal(prefs, result);
     }
-    return result;
+    return result.where((e) => !e.deleted).toList();
   }
 
   Future<List<LogEntry>> deleteLog(String id) async {
     final prefs = await SharedPreferences.getInstance();
     final logs = await loadLogs();
-    final updated = logs.where((e) => e.id != id).toList();
+    final now = DateTime.now();
+    final updated = logs.map((e) {
+      if (e.id != id) return e;
+      return e.copyWith(deleted: true, deletedAt: now, synced: false);
+    }).toList();
     await _persistLocal(prefs, updated);
 
     final col = _userLogsCollection();
-    if (col != null) {
+    final target = updated.where((e) => e.id == id).firstOrNull;
+    if (col != null && target != null) {
       try {
-        await col.doc(id).delete();
+        await col.doc(id).set(target.toFirestore(), SetOptions(merge: true));
+        final syncedList = updated.map((e) {
+          if (e.id != id) return e;
+          return e.copyWith(synced: true);
+        }).toList();
+        await _persistLocal(prefs, syncedList);
+        return syncedList.where((e) => !e.deleted).toList();
       } catch (_) {
-        // Ignore remote delete error if offline.
+        // Remains queued locally as soft-deleted until next sync.
       }
     }
-    return updated;
+    return updated.where((e) => !e.deleted).toList();
   }
 
   String exportCsv(List<LogEntry> logs) {

@@ -40,6 +40,18 @@ class TimeLoggerWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.btn_open_note, openPending)
 
+            val voiceIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("start_voice", true)
+            }
+            val voicePending = PendingIntent.getActivity(
+                context,
+                105,
+                voiceIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.btn_voice_note, voicePending)
+
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }

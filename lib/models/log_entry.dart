@@ -37,6 +37,41 @@ enum LogCategory {
       orElse: () => LogCategory.personal,
     );
   }
+
+  /// Automatically infers a category from the note text in the background
+  /// so the UI stays zero-friction.
+  static LogCategory inferFromText(String text) {
+    final lower = text.toLowerCase();
+    if (_matchesAny(lower, const [
+      'work', 'office', 'meeting', 'client', 'deploy', 'code', 'bug',
+      'project', 'deadline', 'interview', 'boss', 'team', 'job', 'task',
+    ])) {
+      return LogCategory.work;
+    }
+    if (_matchesAny(lower, const [
+      'money', 'pay', 'paid', 'bank', 'card', 'profit', 'loss', 'rent',
+      'bill', 'buy', 'bought', 'spend', 'expense', 'stock', 'loan', 'salary',
+      'invest', 'rupee', 'rs', 'income',
+    ])) {
+      return LogCategory.finance;
+    }
+    if (_matchesAny(lower, const [
+      'health', 'gym', 'walk', 'run', 'exercise', 'workout', 'doctor',
+      'medicine', 'sick', 'sleep', 'tired', 'pain', 'headache', 'asthma',
+    ])) {
+      return LogCategory.health;
+    }
+    return LogCategory.personal;
+  }
+
+  static bool _matchesAny(String text, List<String> keywords) {
+    for (final word in keywords) {
+      if (RegExp(r'\b' + word + r'\b').hasMatch(text)) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 class LogEntry {
@@ -47,6 +82,8 @@ class LogEntry {
   final LogOutcome outcome;
   final String source; // 'app', 'notification', or 'widget'
   final bool synced;
+  final bool deleted;
+  final DateTime? deletedAt;
 
   const LogEntry({
     required this.id,
@@ -56,9 +93,11 @@ class LogEntry {
     required this.outcome,
     this.source = 'app',
     this.synced = false,
+    this.deleted = false,
+    this.deletedAt,
   });
 
-  LogEntry copyWith({bool? synced}) {
+  LogEntry copyWith({bool? synced, bool? deleted, DateTime? deletedAt}) {
     return LogEntry(
       id: id,
       timestamp: timestamp,
@@ -67,6 +106,8 @@ class LogEntry {
       outcome: outcome,
       source: source,
       synced: synced ?? this.synced,
+      deleted: deleted ?? this.deleted,
+      deletedAt: deletedAt ?? this.deletedAt,
     );
   }
 
@@ -79,6 +120,8 @@ class LogEntry {
       'outcome': outcome.score,
       'source': source,
       'synced': synced,
+      'deleted': deleted,
+      if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
     };
   }
 
@@ -93,6 +136,10 @@ class LogEntry {
       outcome: LogOutcome.fromScore((json['outcome'] as num?)?.toInt() ?? 0),
       source: json['source'] as String? ?? 'app',
       synced: json['synced'] as bool? ?? false,
+      deleted: json['deleted'] as bool? ?? false,
+      deletedAt: json['deletedAt'] != null
+          ? DateTime.tryParse(json['deletedAt'] as String)?.toLocal()
+          : null,
     );
   }
 
@@ -105,12 +152,15 @@ class LogEntry {
       'outcome': outcome.score,
       'outcomeLabel': outcome.label,
       'source': source,
+      'deleted': deleted,
+      if (deletedAt != null) 'deletedAt': Timestamp.fromDate(deletedAt!.toUtc()),
     };
   }
 
   factory LogEntry.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
     final ts = data['timestamp'];
+    final delTs = data['deletedAt'];
     return LogEntry(
       id: doc.id,
       timestamp: ts is Timestamp ? ts.toDate().toLocal() : DateTime.now(),
@@ -119,6 +169,8 @@ class LogEntry {
       outcome: LogOutcome.fromScore((data['outcome'] as num?)?.toInt() ?? 0),
       source: data['source'] as String? ?? 'app',
       synced: true,
+      deleted: data['deleted'] as bool? ?? false,
+      deletedAt: delTs is Timestamp ? delTs.toDate().toLocal() : null,
     );
   }
 

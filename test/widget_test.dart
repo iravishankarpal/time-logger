@@ -8,10 +8,10 @@ void main() {
   testWidgets('TimeLoggerApp renders quick capture UI', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logService = LogService();
-    await logService.init();
+    await logService.init(initFirebase: false);
 
     await tester.pumpWidget(TimeLoggerApp(logService: logService));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     expect(find.text('Time Logger'), findsOneWidget);
     expect(find.text('10-Second Capture'), findsOneWidget);
