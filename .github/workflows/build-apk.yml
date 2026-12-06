@@ -11,6 +11,9 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      HAS_FIREBASE_CONFIGS: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' && secrets.FIREBASE_OPTIONS_DART_BASE64 != '' }}
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +28,7 @@ jobs:
           cache: true
 
       - name: Configure Firebase Configs
-        if: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' && secrets.FIREBASE_OPTIONS_DART_BASE64 != '' }}
+        if: env.HAS_FIREBASE_CONFIGS == 'true'
         shell: bash
         run: |
           echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > android/app/google-services.json
@@ -36,7 +39,7 @@ jobs:
       - run: flutter test
 
       - name: Configure Release Signing
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         shell: bash
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.jks
