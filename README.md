@@ -17,3 +17,6 @@ Fast, low-friction Android event logger built with Flutter + Firebase Cloud Fire
    flutterfire configure
    ```
 2. Until Firebase keys are added, all logs are saved locally on-device and queued to sync automatically once configured.
+
+
+
